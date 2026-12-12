@@ -62,8 +62,3 @@ tools/*.txt
 
 # 原始截图（只入库裁剪后的 docs/screenshots）
 图片/
-
-# ---- 模型权重（体积大，不入库；用 tools/fetch-models.sh 下载）----
-app/src/main/assets/lm/*.safetensors
-app/src/main/assets/correct/*.onnx
-app/src/main/assets/correct/*.txt

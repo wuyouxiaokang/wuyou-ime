@@ -62,11 +62,9 @@
 纠错模型来自 [macbert4csc-base-chinese](https://huggingface.co/shibing624/macbert4csc-base-chinese)
 （Apache-2.0）。许可与语料署名见 `app/src/main/assets/lm/NOTICE.txt`。
 
-**模型权重不入库**（合计约 130 MB），clone 后用脚本补齐：
-
-```bash
-bash tools/fetch-models.sh
-```
+**模型权重已随仓库分发**，clone 下来直接构建即可，不需要额外下载。
+配置较低的机器若只想保留轻量版，删掉 `sentence-model-desktop.safetensors`
+与 `macbert4csc_int8.onnx` 后重新构建，APK 可减小约 120 MB。
 
 ## 截图
 
@@ -111,9 +109,10 @@ bash tools/fetch-models.sh
 ```bash
 git clone https://github.com/wuyouxiaokang/wuyou-ime.git
 cd wuyou-ime
-bash tools/fetch-models.sh      # 补齐不入库的模型权重
 ./gradlew :app:assembleDebug
 ```
+
+打出的 APK 已包含全部模型，装上即用，不需要再下载任何东西。
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 

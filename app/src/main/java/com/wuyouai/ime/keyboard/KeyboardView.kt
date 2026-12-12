@@ -34,6 +34,7 @@ class KeyboardView @JvmOverloads constructor(
     var isCapsLock = false
 
     var onKeyPress: ((String) -> Unit)? = null       // 字符输入
+    var onKeyReplace: ((String) -> Unit)? = null      // 九键连击：替换上一个字母
     var onSpecialKey: ((SpecialKey) -> Unit)? = null  // 功能键
     var onKeyLongPress: ((String) -> Unit)? = null
 
@@ -89,6 +90,7 @@ class KeyboardView @JvmOverloads constructor(
         val col: Float,             // 同row内的排序位置（仅用于稳定排序）
         val width: Float = 1f,      // 相对宽度（权重）
         val hint: String = "",      // 长按提示（九宫格字母）
+        val letters: String = "",   // 九键该键对应的全部拼音字母（用于循环切换）
         val isT9: Boolean = false,
         val pad: Float = 0f         // 行首缩进（单位为标准键宽）
     ) {
@@ -100,6 +102,11 @@ class KeyboardView @JvmOverloads constructor(
     private var longPressHandler: Runnable? = null
     private var repeatDelete: Runnable? = null
     private var currentPressed: Key? = null
+
+    // 九键同键连击：记录上次按下的字母组与索引与时间，用于循环切换
+    private var lastLettersKey: String = ""
+    private var lastLettersIdx: Int = 0
+    private var lastLettersAt: Long = 0L
 
     init {
         keyTextPaint.textAlign = Paint.Align.CENTER
@@ -152,8 +159,8 @@ class KeyboardView @JvmOverloads constructor(
         super.onDraw(canvas)
         buildKeysIfNeeded()
 
-        val radius = dp((settings.cachedKeyRadius.takeIf { it > 0 } ?: 8).toFloat())
-        val shadowDy = dp(1.5f)
+        val radius = dp((settings.cachedKeyRadius.takeIf { it > 0 } ?: 12).toFloat())
+        val shadowDy = dp(0.8f)
 
         if (theme.liquidGlass) {
             drawLiquidGlass(canvas, radius)
@@ -176,7 +183,9 @@ class KeyboardView @JvmOverloads constructor(
             }
 
             if (!key.pressed) {
-                shadowPaint.color = shadeColor(baseColor, if (theme.isDark) 0.55f else 0.86f)
+                // 现代感来自「极浅的一层投影」：只比键帽深一点点，靠 1dp 位移分层，
+                // 而不是传统键盘那种明显的立体边。
+                shadowPaint.color = shadeColor(baseColor, if (theme.isDark) 0.72f else 0.965f)
                 shadowRect.set(key.rect)
                 shadowRect.offset(0f, shadowDy)
                 canvas.drawRoundRect(shadowRect, radius, radius, shadowPaint)
@@ -185,8 +194,8 @@ class KeyboardView @JvmOverloads constructor(
             setCapRect(key)
             val bodyColor = when {
                 !key.pressed -> baseColor
-                theme.isDark && !isEnter -> shadeColor(baseColor, 1.38f)
-                else -> shadeColor(baseColor, 0.88f)
+                theme.isDark && !isEnter -> shadeColor(baseColor, 1.18f)
+                else -> shadeColor(baseColor, 0.96f)
             }
             keyCapPaint.color = bodyColor
             canvas.drawRoundRect(capRect, radius, radius, keyCapPaint)
@@ -203,7 +212,7 @@ class KeyboardView @JvmOverloads constructor(
     /** 只移动绘制用的矩形，命中区域始终是原来的 key.rect。 */
     private fun setCapRect(key: Key) {
         capRect.set(key.rect)
-        if (key.pressed) capRect.offset(0f, dp(1.2f))
+        if (key.pressed) capRect.offset(0f, dp(0.5f))
     }
 
     private fun drawFunctionIcon(canvas: Canvas, special: SpecialKey?, color: Int): Boolean {
@@ -554,12 +563,15 @@ class KeyboardView @JvmOverloads constructor(
     )
 
     private fun buildT9(): List<Key> = listOf(
-        Key("1","1",-1,row=0,col=0f,hint=""), Key("2","2",-1,row=0,col=1f,hint="abc"),
-        Key("3","3",-1,row=0,col=2f,hint="def"),
-        Key("4","4",-1,row=1,col=0f,hint="ghi"), Key("5","5",-1,row=1,col=1f,hint="jkl"),
-        Key("6","6",-1,row=1,col=2f,hint="mno"),
-        Key("7","7",-1,row=2,col=0f,hint="pqrs"), Key("8","8",-1,row=2,col=1f,hint="tuv"),
-        Key("9","9",-1,row=2,col=2f,hint="wxyz"),
+        Key("1","1",-1,row=0,col=0f,hint="",letters=""),
+        Key("2","a",-1,row=0,col=1f,hint="abc",letters="abc"),
+        Key("3","d",-1,row=0,col=2f,hint="def",letters="def"),
+        Key("4","g",-1,row=1,col=0f,hint="ghi",letters="ghi"),
+        Key("5","j",-1,row=1,col=1f,hint="jkl",letters="jkl"),
+        Key("6","m",-1,row=1,col=2f,hint="mno",letters="mno"),
+        Key("7","p",-1,row=2,col=0f,hint="pqrs",letters="pqrs"),
+        Key("8","t",-1,row=2,col=1f,hint="tuv",letters="tuv"),
+        Key("9","w",-1,row=2,col=2f,hint="wxyz",letters="wxyz"),
         Key("⌫","",-1,special=SpecialKey.DELETE,row=2,col=3f),
         Key("英/中","",-1,special=SpecialKey.LANG_SWITCH,row=3,col=0f),
         Key("0","0",-1,special=null,row=3,col=1f),
@@ -650,9 +662,24 @@ class KeyboardView @JvmOverloads constructor(
         performHaptic()
         if (key.special != null) {
             onSpecialKey?.invoke(key.special)
-        } else if (key.output.isNotEmpty()) {
-            onKeyPress?.invoke(key.output)
+            return
         }
+        // 九键：同键连击在字母组内循环，并让上层「替换」上一个字母而不是追加
+        if (mode == Mode.T9_PINYIN && key.letters.length > 1) {
+            val now = SystemClock.uptimeMillis()
+            val sameKey = key.letters == lastLettersKey && now - lastLettersAt < 900L
+            val idx = if (sameKey) (lastLettersIdx + 1) % key.letters.length else 0
+            lastLettersKey = key.letters
+            lastLettersIdx = idx
+            lastLettersAt = now
+            val ch = key.letters[idx].toString()
+            if (sameKey) onKeyReplace?.invoke(ch) else onKeyPress?.invoke(ch)
+            invalidate()
+            return
+        }
+        // 非九键或单字母键：正常追加
+        lastLettersKey = ""
+        if (key.output.isNotEmpty()) onKeyPress?.invoke(key.output)
     }
 
     private fun startLongPress(key: Key) {
@@ -691,7 +718,10 @@ class KeyboardView @JvmOverloads constructor(
 
     private fun performHaptic() {
         if (settings.cachedVibrate) {
-            VibratorHelper.vibrate(context, 15)
+            VibratorHelper.vibrate(
+                context, 12,
+                VibratorHelper.Strength.from(settings.cachedVibrateStrength)
+            )
         }
         if (settings.cachedSound) {
             AudioManagerHelper.playKeyClick(context)

@@ -1,0 +1,26 @@
+语言模型权重 · 第三方声明
+================================
+
+本目录下的两个模型文件来自开源项目 chinese-ime-lm：
+
+    sentence-model.safetensors          4.25 MB（轻量版）
+    sentence-model-desktop.safetensors  25.5 MB（标准版）
+
+项目主页：https://github.com/metasequoiaime/chinese-ime-lm
+
+许可（LICENSE）
+    Apache-2.0
+    权重文件自身的 __metadata__ 里带有 license 字段，值同为 Apache-2.0。
+    Copyright 2026 chinese-ime-lm contributors
+
+语料署名（ATTRIBUTION，再分发时必须保留）
+    Trained on the Chinese portion of C4 (ODC-BY,
+    https://huggingface.co/datasets/allenai/c4)
+    and LCCC (MIT, https://github.com/thu-coai/CDial-GPT).
+
+说明
+    权重以 Apache-2.0 发布；仓库里的脚本是 GPL-3.0，但本项目只使用权重，
+    不包含、也不链接其任何脚本代码。推理实现是按仓库 docs/format.md 的格式规范
+    自行实现的（本应用内 com.wuyouai.ime.lm 包），因此不受 GPL 传染。
+
+    模型在设备本地加载与运行，不联网、不上传任何输入内容。

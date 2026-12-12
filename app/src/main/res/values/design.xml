@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ========== 中性色阶 ========== -->
+    <color name="ds_bg">#F4F6F9</color>
+    <color name="ds_surface">#FFFFFF</color>
+    <color name="ds_surface_alt">#FAFBFD</color>
+    <color name="ds_ink">#12141A</color>
+    <color name="ds_ink2">#5A6472</color>
+    <color name="ds_muted">#8C93A0</color>
+    <color name="ds_faint">#B4BAC4</color>
+    <color name="ds_line">#E7EAF0</color>
+    <color name="ds_line_strong">#D8DDE6</color>
+
+    <!-- ========== 强调色 ========== -->
+    <color name="ds_accent">#3B6EA5</color>
+    <color name="ds_accent_deep">#2C5580</color>
+    <color name="ds_accent_soft">#EAF1F8</color>
+    <color name="ds_accent_line">#C9DCEE</color>
+
+    <!-- ========== 键盘专用 ========== -->
+    <color name="ds_key_bg">#FFFFFF</color>
+    <color name="ds_key_shadow">#E2E6EE</color>
+    <color name="ds_key_special">#E4E9F1</color>
+    <color name="ds_key_text">#1A1D23</color>
+    <color name="ds_keyboard_bg">#F4F6F9</color>
+    <color name="ds_candidate_bg">#F4F6F9</color>
+
+    <!-- ========== 圆角 ========== -->
+    <dimen name="ds_radius_card">20dp</dimen>
+    <dimen name="ds_radius_btn">14dp</dimen>
+    <dimen name="ds_radius_key">12dp</dimen>
+    <dimen name="ds_radius_pill">999dp</dimen>
+
+    <!-- ========== 间距 ========== -->
+    <dimen name="ds_space_xs">4dp</dimen>
+    <dimen name="ds_space_s">8dp</dimen>
+    <dimen name="ds_space_m">12dp</dimen>
+    <dimen name="ds_space_l">16dp</dimen>
+    <dimen name="ds_space_xl">20dp</dimen>
+    <dimen name="ds_space_xxl">28dp</dimen>
+
+    <!-- ========== 字号 ========== -->
+    <dimen name="ds_text_display">28sp</dimen>
+    <dimen name="ds_text_title">19sp</dimen>
+    <dimen name="ds_text_body">15sp</dimen>
+    <dimen name="ds_text_caption">13sp</dimen>
+    <dimen name="ds_text_micro">11.5sp</dimen>
+
+    <!-- ========== 通用样式 ========== -->
+
+    <!-- 命名空间根样式：Ds.Xxx 默认以它为父，避免 aapt2 找不到父样式 -->
+    <style name="Ds" />
+
+    <!-- 分组小标题：字距略宽、颜色克制 -->
+    <style name="Ds.SectionTitle">
+        <item name="android:textSize">@dimen/ds_text_caption</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ds_muted</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">@dimen/ds_space_xxl</item>
+        <item name="android:layout_marginBottom">@dimen/ds_space_s</item>
+        <item name="android:layout_marginStart">@dimen/ds_space_xs</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+
+    <!-- 卡片容器 -->
+    <style name="Ds.Card">
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/ds_card</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">@dimen/ds_space_l</item>
+        <item name="android:paddingEnd">@dimen/ds_space_l</item>
+        <item name="android:paddingTop">@dimen/ds_space_xs</item>
+        <item name="android:paddingBottom">@dimen/ds_space_xs</item>
+        <item name="android:elevation">1dp</item>
+    </style>
+
+    <!-- 一行 -->
+    <style name="Ds.Row">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingTop">@dimen/ds_space_m</item>
+        <item name="android:paddingBottom">@dimen/ds_space_m</item>
+    </style>
+
+    <style name="Ds.RowClickable" parent="Ds.Row">
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <style name="Ds.RowText">
+        <item name="android:orientation">vertical</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+
+    <style name="Ds.RowTitle">
+        <item name="android:textSize">@dimen/ds_text_body</item>
+        <item name="android:textColor">@color/ds_ink</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <style name="Ds.RowSub">
+        <item name="android:textSize">@dimen/ds_text_micro</item>
+        <item name="android:textColor">@color/ds_muted</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">3dp</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
+
+    <style name="Ds.RowSwitch">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">@dimen/ds_space_m</item>
+    </style>
+
+    <style name="Ds.RowArrow">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/ds_faint</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">@dimen/ds_space_s</item>
+    </style>
+
+    <style name="Ds.Divider">
+        <item name="android:background">@color/ds_line</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+    </style>
+
+</resources>

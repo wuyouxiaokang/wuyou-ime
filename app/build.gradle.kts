@@ -24,8 +24,8 @@ android {
         applicationId = "com.wuyouai.ime"
         minSdk = 26          // Android 8.0
         targetSdk = 34
-        versionCode = 20
-        versionName = "2.0.0"
+        versionCode = 28
+        versionName = "2.8.0"
     }
 
     signingConfigs {
@@ -60,8 +60,22 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    defaultConfig {
+        // 只保留手机真实 ABI（arm64 覆盖现代 64 位机，armeabi-v7a 覆盖老 32 位机），
+        // 去掉模拟器用的 x86/x86_64，避免 ONNX/TFLite 原生库把 APK 撑到 130MB。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
+    }
+
+    androidResources {
+        // 模型是已经压缩过的 safetensors，再压一次只会让首次加载变慢；
+        // 不压缩还能用 openFd 拿到准确长度，按需分配一次内存。
+        noCompress += listOf("safetensors")
     }
 }
 
@@ -72,5 +86,9 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     // DataStore（本地键值存储，替代 SharedPreferences）
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // 纠错模型：BERT 层用 ONNX Runtime 跑（本地推理，无网络）
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
+    // 第一层：TFLite 拼音 Seq2Seq（常驻，<10ms）
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
     // 注意：刻意不引入任何含 INTERNET 行为的三方库
 }

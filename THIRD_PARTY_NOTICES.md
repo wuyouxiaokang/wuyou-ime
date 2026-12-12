@@ -77,6 +77,30 @@ https://www.apache.org/licenses/LICENSE-2.0
 
 ---
 
+## 2.1 语言模型权重（体积大，不入库，由 `tools/fetch-models.sh` 拉取）
+
+### chinese-ime-lm 整句重排模型
+- **文件**：`sentence-model.safetensors`（4.25 MB）、`sentence-model-desktop.safetensors`（25.5 MB）
+- **用途**：对拼音解码得到的整句候选按上下文重新排序。
+- **来源**：https://github.com/metasequoiaime/chinese-ime-lm
+  （发布包见 release `model-v1`）
+- **许可**：Apache-2.0（权重自身的 `__metadata__` 中声明）
+- **语料署名**（再分发时必须保留）：
+  Trained on the Chinese portion of C4 (ODC-BY, https://huggingface.co/datasets/allenai/c4)
+  and LCCC (MIT, https://github.com/thu-coai/CDial-GPT).
+- **说明**：本仓库**只使用权重**，不含该项目的任何脚本代码（其脚本为 GPL-3.0）。
+  推理实现（`com.wuyouai.ime.lm`）依据该仓库 `docs/format.md` 的格式规范独立编写，
+  不构成对 GPL 代码的链接或衍生。署名同时保存在
+  `app/src/main/assets/lm/NOTICE.txt`，随 APK 分发。
+
+### MacBERT4CSC 中文拼写纠错模型（INT8 量化）
+- **文件**：`macbert4csc_int8.onnx`（约 100 MB）、`macbert_vocab.txt`（词表）
+- **用途**：对候选文本做中文错别字纠正。
+- **来源**：https://huggingface.co/shibing624/macbert4csc-base-chinese
+  （ONNX 量化版见 https://huggingface.co/Xenova/macbert4csc-base-chinese）
+- **许可**：Apache-2.0
+- **说明**：以 ONNX Runtime 在设备本地推理，不联网。
+
 ## 3. 未使用的第三方资产
 
 本项目**不包含**任何第三方输入法的代码、图标、字体、配色稿或词库私有数据。

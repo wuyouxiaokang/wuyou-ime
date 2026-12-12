@@ -29,32 +29,35 @@ data class KeyboardTheme(
 object ThemeManager {
 
     val themes: List<KeyboardTheme> = listOf(
-        KeyboardTheme("pure_white", "纯白极简",
-            Color.WHITE, Color.WHITE, 0xFF1A1A1A.toInt(), 0xFFF0F0F2.toInt(),
-            0xFF4A6FA5.toInt(), 0xFF1A1A1A.toInt(), 0xFF4A6FA5.toInt(), 0xFFFAFAFA.toInt(), false),
-        KeyboardTheme("deep_black", "深空黑",
-            0xFF121212.toInt(), 0xFF2A2A2C.toInt(), 0xFFF5F5F5.toInt(), 0xFF232325.toInt(),
-            0xFF7A9BC4.toInt(), 0xFFE8E8E8.toInt(), 0xFF7A9BC4.toInt(), 0xFF1A1A1A.toInt(), true),
-        KeyboardTheme("minimal_gray", "极简灰",
-            0xFFEFEFF1.toInt(), 0xFFFFFFFF.toInt(), 0xFF222222.toInt(), 0xFFE2E2E5.toInt(),
-            0xFF5B7DA8.toInt(), 0xFF222222.toInt(), 0xFF5B7DA8.toInt(), 0xFFE8E8EA.toInt(), false),
-        KeyboardTheme("fresh_blue", "清新蓝",
-            0xFFEAF1FA.toInt(), 0xFFFFFFFF.toInt(), 0xFF1B3A5C.toInt(), 0xFFD6E4F5.toInt(),
-            0xFF3D6EA8.toInt(), 0xFF1B3A5C.toInt(), 0xFF3D6EA8.toInt(), 0xFFDDE9F7.toInt(), false),
-        KeyboardTheme("cream_soft", "米白柔和",
-            0xFFF7F3EC.toInt(), 0xFFFFFCF7.toInt(), 0xFF4A4238.toInt(), 0xFFEDE6DA.toInt(),
-            0xFF9C7B5E.toInt(), 0xFF4A4238.toInt(), 0xFF9C7B5E.toInt(), 0xFFF1EBE1.toInt(), false),
-        KeyboardTheme("dark_eye_care", "深色护眼",
-            0xFF1E1F1B.toInt(), 0xFF33342E.toInt(), 0xFFD8D5C4.toInt(), 0xFF2A2B26.toInt(),
-            0xFFA8B58A.toInt(), 0xFFD0CDBB.toInt(), 0xFFA8B58A.toInt(), 0xFF25261F.toInt(), true)
+        // 浅色：白键帽 + 浅蓝灰底，最克制的一套
+        KeyboardTheme("pure_white", "云白",
+            0xFFF4F6F9.toInt(), 0xFFFFFFFF.toInt(), 0xFF1A1D23.toInt(), 0xFFE4E9F1.toInt(),
+            0xFF3B6EA5.toInt(), 0xFF5A6472.toInt(), 0xFF3B6EA5.toInt(), 0xFFF4F6F9.toInt(), false),
 
-        // ---- 液态玻璃主题暂时下架 ----
-        // 说明：绘制实现（KeyboardView.drawLiquidGlass）仍完整保留，
-        // 只是不再出现在主题列表里，避免用户选到后出现异常。
-        // 需要恢复时，把下面两条 KeyboardTheme 追加回列表即可。
-        //
-        // KeyboardTheme(id = "liquid_glass_light", name = "液态玻璃 · 浅", ...)
-        // KeyboardTheme(id = "liquid_glass_dark",  name = "液态玻璃 · 深", ...)
+        // 深色：墨黑底 + 深灰键帽
+        KeyboardTheme("deep_black", "深空",
+            0xFF14161A.toInt(), 0xFF23262D.toInt(), 0xFFF2F4F7.toInt(), 0xFF2C3038.toInt(),
+            0xFF7FA6D4.toInt(), 0xFFE3E7ED.toInt(), 0xFF7FA6D4.toInt(), 0xFF14161A.toInt(), true),
+
+        // 灰调：键帽与底几乎同色，只靠阴影分层
+        KeyboardTheme("minimal_gray", "雾灰",
+            0xFFEDEFF3.toInt(), 0xFFF8F9FB.toInt(), 0xFF22262E.toInt(), 0xFFDFE3EA.toInt(),
+            0xFF4E7BA8.toInt(), 0xFF3A4048.toInt(), 0xFF4E7BA8.toInt(), 0xFFEDEFF3.toInt(), false),
+
+        // 蓝调：淡蓝底
+        KeyboardTheme("fresh_blue", "晨蓝",
+            0xFFE9F1F9.toInt(), 0xFFFFFFFF.toInt(), 0xFF17324F.toInt(), 0xFFD3E3F3.toInt(),
+            0xFF2F6BA8.toInt(), 0xFF3E5A78.toInt(), 0xFF2F6BA8.toInt(), 0xFFE9F1F9.toInt(), false),
+
+        // 暖调：米白
+        KeyboardTheme("cream_soft", "米白",
+            0xFFF6F1E8.toInt(), 0xFFFFFDF9.toInt(), 0xFF433B31.toInt(), 0xFFEBE2D4.toInt(),
+            0xFF9A7B57.toInt(), 0xFF5C5245.toInt(), 0xFF9A7B57.toInt(), 0xFFF6F1E8.toInt(), false),
+
+        // 护眼：低饱和绿灰
+        KeyboardTheme("dark_eye_care", "护眼",
+            0xFF1B1D19.toInt(), 0xFF2A2D26.toInt(), 0xFFD6D3C2.toInt(), 0xFF343830.toInt(),
+            0xFF9DB184.toInt(), 0xFFCFCCBB.toInt(), 0xFF9DB184.toInt(), 0xFF1B1D19.toInt(), true)
     )
 
     fun byId(id: String): KeyboardTheme = themes.firstOrNull { it.id == id } ?: themes[0]

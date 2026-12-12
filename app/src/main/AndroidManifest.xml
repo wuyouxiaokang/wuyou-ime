@@ -58,6 +58,27 @@
             </intent-filter>
         </activity>
 
+        <!-- 高配版下载与导入教程（二级页面） -->
+        <activity
+            android:name=".lm.QwenGuideActivity"
+            android:label="@string/lm_title"
+            android:exported="false"
+            android:theme="@style/Theme.Wuyou" />
+
+        <!-- 纠错模型选择（二级页面） -->
+        <activity
+            android:name=".correct.CorrectModelActivity"
+            android:label="@string/lm_title"
+            android:exported="false"
+            android:theme="@style/Theme.Wuyou" />
+
+        <!-- 校准模型选择（二级页面） -->
+        <activity
+            android:name=".lm.ModelPickerActivity"
+            android:label="@string/lm_title"
+            android:exported="false"
+            android:theme="@style/Theme.Wuyou" />
+
         <!-- 词库管理 -->
 
         <!-- 首次启动引导（6 页） -->

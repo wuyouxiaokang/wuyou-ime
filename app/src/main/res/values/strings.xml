@@ -7,6 +7,7 @@
     <string name="dict_title">词库管理</string>
     <string name="theme_title">外观主题</string>
     <string name="privacy_title">隐私与安全</string>
+    <string name="lm_title">校准模型</string>
 
     <!-- 设置分组 -->
     <string name="group_input">输入设置</string>

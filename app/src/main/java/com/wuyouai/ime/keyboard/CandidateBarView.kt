@@ -3,7 +3,6 @@ package com.wuyouai.ime.keyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -14,8 +13,9 @@ import com.wuyouai.ime.themes.ThemeManager
 
 /**
  * 候选词栏。
- * 只显示候选文字本身（拼音已在输入框里，不再重复堆在候选栏）。
- * 首选词带强调色胶囊背景，整体横向可滑动，右侧「更多」按钮展开全部候选。
+ *
+ * 视觉：胶囊候选，首选带淡强调色底 + 强调色文字，其余为中性文字；
+ * 右侧一个圆形「更多」按钮。整体横向可滑动。
  */
 class CandidateBarView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
@@ -35,8 +35,12 @@ class CandidateBarView @JvmOverloads constructor(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val activeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val activeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val morePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val moreBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val morePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     private data class Item(val candidate: Candidate, val rect: RectF)
     private var items: List<Item> = emptyList()
@@ -44,19 +48,27 @@ class CandidateBarView @JvmOverloads constructor(
     private val density: Float get() = resources.displayMetrics.density
     private fun dp(v: Float): Float = v * density
 
-    private val moreWidth: Float get() = dp(34f)
+    /** 右侧「更多」区域宽度 */
+    private val moreWidth: Float get() = dp(46f)
+
+    /** 胶囊内左右留白 */
+    private val pillPadH: Float get() = dp(14f)
+    /** 胶囊之间的间隙 */
+    private val pillGap: Float get() = dp(6f)
 
     init {
         setBackgroundColor(0x00000000)
+        activeTextPaint.isFakeBoldText = true
     }
 
     fun setTheme(t: KeyboardTheme) {
         theme = t
         textPaint.color = t.candidateText
         activeTextPaint.color = t.accent
-        activeBgPaint.color = withAlpha(t.accent, 0x1F)
-        morePaint.color = t.accent
-        dividerPaint.color = withAlpha(t.keyText, 0x14)
+        activeBgPaint.color = withAlpha(t.accent, 0x1A)
+        moreBgPaint.color = withAlpha(t.keyText, 0x0D)
+        morePaint.color = withAlpha(t.candidateText, 0xB0)
+        morePaint.strokeWidth = dp(1.6f)
         invalidate()
     }
 
@@ -72,32 +84,34 @@ class CandidateBarView @JvmOverloads constructor(
 
     private fun textOf(c: Candidate): String = c.text
 
+    /** 胶囊高度：占栏高约 74%，上下各留一点呼吸空间 */
+    private fun pillHeight(): Float = (height * 0.74f).coerceAtMost(dp(38f))
+
     private fun layoutItems() {
         val out = mutableListOf<Item>()
         if (height <= 0) {
             items = out
             return
         }
-        val textSize = height * 0.42f
-        textPaint.textSize = textSize
+        val textSize = pillHeight() * 0.44f
         if (textSize <= 0f) {
             items = out
             return
         }
-        val padH = dp(11f)
-        val gap = dp(4f)
-        val top = dp(5f)
-        val bottom = height - dp(5f)
-        var x = dp(6f) + scrollX
+        textPaint.textSize = textSize
+        val h = pillHeight()
+        val top = (height - h) / 2f
+        val bottom = top + h
+        var x = dp(10f) + scrollX
         val limit = width - moreWidth
 
         candidates.forEach { cand ->
             val label = textOf(cand)
-            val w = textPaint.measureText(label) + padH * 2
+            val w = textPaint.measureText(label) + pillPadH * 2
             if (x + w > -w && x < limit) {
                 out.add(Item(cand, RectF(x, top, x + w, bottom)))
             }
-            x += w + gap
+            x += w + pillGap
         }
         items = out
     }
@@ -111,31 +125,30 @@ class CandidateBarView @JvmOverloads constructor(
         super.onDraw(canvas)
         canvas.drawColor(theme.candidateBarBg)
 
-        val radius = dp(7f)
-        items.forEachIndexed { idx, it ->
+        val pillRadius = pillHeight() / 2f
+        items.forEachIndexed { idx, item ->
             val isFirst = idx == 0
             if (isFirst) {
-                canvas.drawRoundRect(it.rect, radius, radius, activeBgPaint)
+                canvas.drawRoundRect(item.rect, pillRadius, pillRadius, activeBgPaint)
             }
             val paint = if (isFirst) activeTextPaint else textPaint
-            paint.textSize = height * 0.42f
+            paint.textSize = pillHeight() * 0.44f
             paint.textAlign = Paint.Align.CENTER
             val fm = paint.fontMetrics
-            val baseline = it.rect.centerY() - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(textOf(it.candidate), it.rect.centerX(), baseline, paint)
+            val baseline = item.rect.centerY() - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(textOf(item.candidate), item.rect.centerX(), baseline, paint)
         }
 
-        // 有候选时才显示右侧展开箭头，避免空栏上出现孤零零的符号
+        // 有候选时才显示右侧展开按钮，避免空栏上出现孤零零的符号
         if (candidates.isNotEmpty()) {
-            canvas.drawRect(
-                width - moreWidth, dp(9f), width - moreWidth + dp(0.6f), height - dp(9f),
-                dividerPaint
-            )
-            morePaint.textSize = height * 0.34f
-            morePaint.textAlign = Paint.Align.CENTER
-            val fm = morePaint.fontMetrics
-            val baseline = height / 2f - (fm.ascent + fm.descent) / 2f
-            canvas.drawText("▾", width - moreWidth / 2f, baseline, morePaint)
+            val r = dp(13f)
+            val cx = width - moreWidth / 2f
+            val cy = height / 2f
+            canvas.drawCircle(cx, cy, r, moreBgPaint)
+            // 一个向下的 V 形箭头
+            morePaint.strokeWidth = dp(1.6f)
+            canvas.drawLine(cx - dp(4f), cy - dp(1.5f), cx, cy + dp(2.5f), morePaint)
+            canvas.drawLine(cx, cy + dp(2.5f), cx + dp(4f), cy - dp(1.5f), morePaint)
         }
     }
 

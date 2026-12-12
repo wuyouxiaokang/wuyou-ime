@@ -3,6 +3,7 @@ package com.wuyouai.ime.prediction
 import android.content.Context
 import android.database.Cursor
 import com.wuyouai.ime.engine.ParseScheme
+import com.wuyouai.ime.lm.Calibration
 import com.wuyouai.ime.engine.PinyinParser
 import com.wuyouai.ime.personalization.UserModel
 import com.wuyouai.ime.storage.DictionaryDatabase
@@ -20,6 +21,18 @@ data class Candidate(
     val consumedLetters: Int = 0
 )
 
+/**
+ * 一次查询的结果：候选，加上重排需要的两个事实。
+ *
+ * keyLetters 是输入串里的字母数，canPartial 表示切分能原样拼回输入串
+ * （模糊音/纠错会改写长度，此时不能把词典命中当作「对整个键的精确命中」）。
+ */
+data class QueryResult(
+    val candidates: List<Candidate>,
+    val keyLetters: Int,
+    val canPartial: Boolean
+)
+
 class CandidateEngine(private val context: Context) {
 
     private val db = DictionaryDatabase.get(context)
@@ -30,6 +43,9 @@ class CandidateEngine(private val context: Context) {
 
     /** 拼音键 -> (词, 该单元得分)，带内存缓存避免每键重复查库 */
     private val wordCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Double>>()
+
+    /** 长句结果缓存：同一拼音串只算一次，避免每次按键重复 DP + 查库 */
+    private val sentenceCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val emptyMark = "" to 0.0
 
     /** 每切出一个分词单元扣的分：切得越碎总分越低 */
@@ -90,6 +106,30 @@ class CandidateEngine(private val context: Context) {
     }
 
     /**
+     * 句末常用语气词：整句最后一个音节是这些时，优先选语气字而不是字频最高的字。
+     *
+     * 例：「ni chi fan le ma」应当是「你吃饭了吗」，而单字表里「马(108)」排在「吗(1792)」前面，
+     * 按字频取字会拼成「你吃饭了马」。语气词在句末出现频率极高，这里单独加权。
+     */
+    private val sentenceFinalParticles = mapOf(
+        "ma" to listOf("吗", "嘛", "么"),
+        "ne" to listOf("呢"),
+        "ba" to listOf("吧"),
+        "a" to listOf("啊", "呀"),
+        "ya" to listOf("呀"),
+        "de" to listOf("的", "得", "地")
+    )
+
+    private fun anyEndsWith(text: String?, suffix: String): Boolean =
+        text != null && text.endsWith(suffix)
+
+    /** 语气词优先的单字查询：末音节是语气词时，返回语气字。 */
+    private fun particleCharFor(syllable: String, chars: List<String>): String? {
+        val prefer = sentenceFinalParticles[syllable] ?: return null
+        return prefer.firstOrNull { it in chars }
+    }
+
+    /**
      * 用 DP 在音节序列上做最优分词，拼出整句。
      *
      * dp[i] = 覆盖 syls[0,i) 的最优 (文本, 累计得分)
@@ -97,6 +137,14 @@ class CandidateEngine(private val context: Context) {
      */
     fun buildBestSentence(syls: List<String>): String? {
         if (syls.isEmpty()) return null
+        val key = syls.joinToString(" ")
+        sentenceCache[key]?.let { return if (it.isEmpty()) null else it }
+        val result = computeBestSentence(syls)
+        if (sentenceCache.size < 2000) sentenceCache[key] = result ?: ""
+        return result
+    }
+
+    private fun computeBestSentence(syls: List<String>): String? {
         if (syls.size == 1) return topWordFor(syls[0])?.first
 
         val n = syls.size
@@ -104,6 +152,9 @@ class CandidateEngine(private val context: Context) {
         val scores = DoubleArray(n + 1) { Double.NEGATIVE_INFINITY }
         texts[0] = ""
         scores[0] = 0.0
+
+        // 整句末音节是语气词时，最后一段固定用语气字
+        val preferParticle = sentenceFinalParticles[syls.last()]?.firstOrNull()
 
         for (i in 1..n) {
             val maxLen = minOf(4, i)
@@ -118,31 +169,88 @@ class CandidateEngine(private val context: Context) {
                     texts[i] = texts[start] + unit.first
                 }
             }
+
+            // 末尾音节是语气词（吗/呢/吧…）时，走单独的重建路径：
+            // 前面正常 DP，最后一段固定「前置内容 + 语气字」。
+            //
+            // 为什么不能简单替换末字：像「ni hao ma」里「ma」可能被拼进「号码」当一个词，
+            // 只替换末字会得到「你号吗」。这里直接放弃「末音节并入前词」的切法，
+            // 用 n-1 处的最优结果 + 语气字重建，才得到「你好吗」。
+            if (i == n && preferParticle != null) {
+                val prevText = texts[n - 1]
+                if (prevText != null && prevText.isNotEmpty()) {
+                    val rebuilt = prevText + preferParticle
+                    if (texts[i] == null || !anyEndsWith(texts[i], preferParticle)) {
+                        texts[i] = rebuilt
+                    }
+                }
+            }
         }
         return texts[n]
     }
 
+    /**
+     * 拼不出完整句时，用 DP 找「能拼出的最长前缀」。
+     * 前缀必须落在完整词或字上，不能停在半截，保证用户选了一定能上屏。
+     */
+    private fun bestPartialPrefix(syls: List<String>): String? {
+        if (syls.isEmpty()) return null
+        val n = syls.size
+        val texts = arrayOfNulls<String>(n + 1)
+        val scores = DoubleArray(n + 1) { Double.NEGATIVE_INFINITY }
+        texts[0] = ""
+        scores[0] = 0.0
+        var bestI = 0
+        for (i in 1..n) {
+            val maxLen = minOf(4, i)
+            for (len in 1..maxLen) {
+                val start = i - len
+                if (texts[start] == null) continue
+                val key = syls.subList(start, i).joinToString(" ")
+                val unit = topWordFor(key) ?: continue
+                val sc = scores[start] + unit.second
+                if (sc > scores[i]) {
+                    scores[i] = sc
+                    texts[i] = texts[start] + unit.first
+                }
+            }
+            if (texts[i] != null) bestI = i
+        }
+        return texts[bestI]
+    }
+
     /** 整句消耗的字母数（去掉空格后的总长度） */
     private fun lettersOf(syls: List<String>): Int = syls.sumOf { it.length }
-    /** 主查询：给定输入拼音，返回排序后的候选 */
     /** 主查询：给定输入拼音串，返回排序后的候选 */
     fun query(
         input: String,
         prevWord: String? = null,
         fuzzy: Boolean = false,
         correct: Boolean = true,
-        limit: Int = 20
-    ): List<Candidate> {
-        if (input.isBlank()) return emptyList()
+        limit: Int = 20,
+        longSentence: Boolean = true
+    ): List<Candidate> =
+        queryDetailed(input, prevWord, fuzzy, correct, limit, longSentence).candidates
+
+    /** 同上，但把重排需要的元信息一并带出来，供调用方在空闲时再做校准 */
+    fun queryDetailed(
+        input: String,
+        prevWord: String? = null,
+        fuzzy: Boolean = false,
+        correct: Boolean = true,
+        limit: Int = 20,
+        longSentence: Boolean = true
+    ): QueryResult {
+        if (input.isBlank()) return QueryResult(emptyList(), 0, false)
         val schemes = PinyinParser.parse(input, fuzzy, correct)
-        if (schemes.isEmpty()) return emptyList()
+        if (schemes.isEmpty()) return QueryResult(emptyList(), 0, false)
 
         val merged = LinkedHashMap<String, Candidate>()
 
         // 0) 整句候选：放在最前面，用户直接按空格就能把整串拼音上屏。
         //    用 DP 在词一级做最优组合，避免"按最高频单字拼"拼出「金天天气」这类错字。
         val firstSyls = schemes.firstOrNull()?.syllables ?: emptyList()
-        if (firstSyls.size >= 2) {
+        if (longSentence && firstSyls.size >= 2) {
             val sentence = try { buildBestSentence(firstSyls) } catch (t: Throwable) { null }
             if (!sentence.isNullOrBlank()) {
                 merged[sentence] = Candidate(
@@ -152,6 +260,19 @@ class CandidateEngine(private val context: Context) {
                     source = 5,
                     consumedLetters = lettersOf(firstSyls)
                 )
+            } else {
+                // 拼不出完整句时，给出「能拼出的最长前缀」：用户至少能选、也能看到输入进度，
+                // 不再出现「打了半天候选栏空着」的情况。
+                val partial = try { bestPartialPrefix(firstSyls) } catch (t: Throwable) { null }
+                if (!partial.isNullOrBlank()) {
+                    merged[partial] = Candidate(
+                        text = partial,
+                        pinyin = firstSyls.joinToString(" "),
+                        score = 900000.0,   // 仅次于完整句，保证排在其它候选前面
+                        source = 5,
+                        consumedLetters = lettersOf(firstSyls)
+                    )
+                }
             }
         }
 
@@ -202,15 +323,62 @@ class CandidateEngine(private val context: Context) {
             .toMutableList()
 
         if (list.isNotEmpty() && list[0].source != 2) {
-            val assoc = userModel.associate(list[0].text)
+            val assoc = userModel.associate(list[0].text, 6)
             if (assoc.isNotEmpty()) {
                 list.addAll(assoc.map {
                     Candidate(it, "", -1e9, 3, plain.length)
                 })
             }
         }
-        return list.distinctBy { it.text }.take(limit)
+        return QueryResult(
+            candidates = list.distinctBy { it.text }.take(limit),
+            keyLetters = plain.length,
+            canPartial = canPartial
+        )
     }
+
+    /**
+     * 语言模型校准：把模型更看好的那个读法提到首位。
+     *
+     * 不改变候选集合，也不动「词典已经答完整个键」的情况。
+     * 由调用方在输入停顿后调用，避免把模型耗时压到按键路径上。
+     */
+    fun calibrate(
+        candidates: List<Candidate>,
+        keyLetters: Int,
+        canPartial: Boolean,
+        prevWord: String?
+    ): List<Candidate> {
+        if (candidates.size < 2 || keyLetters <= 0) return candidates
+        val n = candidates.size
+        val answersKey = BooleanArray(n)
+        val trusted = BooleanArray(n)
+        for (i in 0 until n) {
+            val c = candidates[i]
+            val full = c.consumedLetters >= keyLetters && c.source != 3
+            answersKey[i] = full
+            trusted[i] = full && c.source == 1 && canPartial
+        }
+        val promote = try {
+            Calibration.chooseFirst(
+                context,
+                prevWord ?: "",
+                candidates.map { it.text },
+                answersKey,
+                trusted
+            )
+        } catch (t: Throwable) {
+            android.util.Log.w("WuyouIME", "校准重排失败，保持原序", t)
+            -1
+        }
+        if (promote in 1 until n) {
+            val out = ArrayList<Candidate>(candidates)
+            out.add(0, out.removeAt(promote))
+            return out
+        }
+        return candidates
+    }
+
 
     /**
      * 组合查询：把音节序列拆成「前缀词组 + 剩余单字」，优先输出最长的词组。

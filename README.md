@@ -40,7 +40,33 @@
 - **智能短语**：内置常用短语 + 自定义缩写展开
 - **外观主题**：6 套主题（纯白极简 / 深空黑 / 极简灰 / 清新蓝 / 米白柔和 / 深色护眼）。
   液态玻璃主题因绘制问题暂时下架，代码保留在 `KeyboardView.drawLiquidGlass`
-- **首次引导**：6 页引导流程，隐私政策、用户协议、免责声明**分别独立确认**，不捆绑同意
+- **首次引导**：6 页引导流程，隐私政策、用户协议、免责声明**分别独立确认**，不捆绑同意。
+  引导页内可直接选择按键震动强度
+- **剪贴板 / 表情工具栏**：未输入时显示在键盘上方，开始打字自动收起，上屏后重新出现；
+  两个面板都有明确的「✕ 关闭」，返回键也能收起
+- **震动强度三档**：无 / 系统默认 / 高。设置页与引导页都能调，切换时当场试震
+- **下一词预测**：上屏一个词后，按本地学到的上下文二元组预测下一个词
+
+## 本地模型
+
+三个开源模型随 APK 分发，全部在设备本地推理，**不联网、不上传**：
+
+| 模型 | 体积 | 作用 |
+|------|------|------|
+| 整句语言模型（轻量版） | 4.25 MB | 4 GB 及以下机型，长句候选按上下文重排 |
+| 整句语言模型（标准版） | 25.5 MB | 4 GB 以上机型，重排更准 |
+| MacBERT4CSC（INT8） | 约 100 MB | 中文错别字纠正 |
+
+整句模型来自 [chinese-ime-lm](https://github.com/metasequoiaime/chinese-ime-lm)（Apache-2.0），
+推理实现按它的 `docs/format.md` 格式规范自行实现，只使用权重，不包含其脚本代码。
+纠错模型来自 [macbert4csc-base-chinese](https://huggingface.co/shibing624/macbert4csc-base-chinese)
+（Apache-2.0）。许可与语料署名见 `app/src/main/assets/lm/NOTICE.txt`。
+
+**模型权重不入库**（合计约 130 MB），clone 后用脚本补齐：
+
+```bash
+bash tools/fetch-models.sh
+```
 
 ## 截图
 
@@ -83,8 +109,9 @@
 环境要求：JDK 17、Android SDK（Platform 34 + Build-Tools 34.0.0）
 
 ```bash
-git clone https://github.com/<your-org>/wuyou-ime.git
+git clone https://github.com/wuyouxiaokang/wuyou-ime.git
 cd wuyou-ime
+bash tools/fetch-models.sh      # 补齐不入库的模型权重
 ./gradlew :app:assembleDebug
 ```
 

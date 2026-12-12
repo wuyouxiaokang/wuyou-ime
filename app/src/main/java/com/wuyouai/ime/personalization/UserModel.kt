@@ -100,18 +100,51 @@ class UserModel private constructor(context: Context) {
         }
     }
 
-    /** 联想：基于最近输入给出下一个可能词 */
-    fun associate(lastWord: String): List<String> {
+    /**
+     * 下一词预测：上屏一个词之后，预测下一个最可能出现的词。
+     *
+     * 与旧实现（按 last_used 倒序列出最近用过的词，等于随机推荐）不同，
+     * 这里真正用上下文二元组：user_context 里存的是「前词\u0001后词 -> 次数」，
+     * 按「这个前缀下出现过的次数」排序，出现得越多越可能重复。
+     *
+     * @param lastWord 刚上屏的词
+     * @param limit    最多返回几个
+     */
+    fun associate(lastWord: String, limit: Int = 6): List<String> {
         if (!isContextEnabled()) return emptyList()
-        val out = mutableListOf<String>()
+        if (lastWord.isBlank()) return emptyList()
+        val out = ArrayList<String>(limit)
+        val prefix = lastWord + "\u0001"
         db.readableDatabase.rawQuery(
-            """SELECT word FROM ${DictionaryDatabase.T_USER_WORD}
-               ORDER BY last_used DESC LIMIT 30""",
-            null
+            """SELECT pair, count FROM user_context
+               WHERE pair LIKE ? ORDER BY count DESC LIMIT ?""",
+            arrayOf(prefix + "%", (limit * 3).toString())
         ).use { c ->
-            while (c.moveToNext() && out.size < 5) {
-                val w = c.getString(0)
-                if (w != lastWord) out.add(w)
+            while (c.moveToNext() && out.size < limit) {
+                val pair = c.getString(0) ?: continue
+                val idx = pair.indexOf('\u0001')
+                if (idx < 0 || idx + 1 >= pair.length) continue
+                val next = pair.substring(idx + 1)
+                if (next.isNotBlank() && next != lastWord && !out.contains(next)) {
+                    out.add(next)
+                }
+            }
+        }
+        // 历史搭配不足时（新装或用得少），用词库高频词兜底，
+        // 让候选栏始终有下一词可选，而不是空着。
+        if (out.size < limit) {
+            db.readableDatabase.rawQuery(
+                """SELECT word FROM ${DictionaryDatabase.T_WORD}
+                   WHERE length(word) <= 4
+                   ORDER BY freq DESC LIMIT ?""",
+                arrayOf((limit * 4).toString())
+            ).use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val w = c.getString(0)
+                    if (w.isNotBlank() && w != lastWord && !out.contains(w)) {
+                        out.add(w)
+                    }
+                }
             }
         }
         return out

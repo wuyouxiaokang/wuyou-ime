@@ -30,6 +30,7 @@ class SettingsManager private constructor(private val context: Context) {
         val KEY_KB_HEIGHT = intPreferencesKey("kb_height")        // 键盘高度 dp
         val KEY_SOUND = booleanPreferencesKey("sound")
         val KEY_VIBRATE = booleanPreferencesKey("vibrate")
+        val KEY_VIBRATE_STRENGTH = stringPreferencesKey("vibrate_strength")  // off / default / high
         val KEY_LONGPRESS_MS = intPreferencesKey("longpress_ms")
 
         // 中文输入
@@ -46,6 +47,9 @@ class SettingsManager private constructor(private val context: Context) {
         val KEY_EN_AUTOSPACE = booleanPreferencesKey("en_autospace")
         val KEY_EN_CORRECT = booleanPreferencesKey("en_correct")
         val KEY_EN_PREDICT = booleanPreferencesKey("en_predict")
+
+        // 纠错模型
+        val KEY_CORRECT_MODEL = stringPreferencesKey("correct_model")   // off / seq2seq / macbert / both
 
         // 智能输入
         val KEY_CONTEXT_PREDICT = booleanPreferencesKey("context_predict")
@@ -74,6 +78,7 @@ class SettingsManager private constructor(private val context: Context) {
     val kbHeight: Flow<Int> = context.dataStore.data.map { it[KEY_KB_HEIGHT] ?: 240 }
     val sound: Flow<Boolean> = context.dataStore.data.map { it[KEY_SOUND] ?: false }
     val vibrate: Flow<Boolean> = context.dataStore.data.map { it[KEY_VIBRATE] ?: true }
+    val vibrateStrength: Flow<String> = context.dataStore.data.map { it[KEY_VIBRATE_STRENGTH] ?: "default" }
     val longpressMs: Flow<Int> = context.dataStore.data.map { it[KEY_LONGPRESS_MS] ?: 400 }
 
     // —— 中文 ——
@@ -92,6 +97,7 @@ class SettingsManager private constructor(private val context: Context) {
     val enPredict: Flow<Boolean> = context.dataStore.data.map { it[KEY_EN_PREDICT] ?: true }
 
     // —— 智能 ——
+    val correctModel: Flow<String> = context.dataStore.data.map { it[KEY_CORRECT_MODEL] ?: "seq2seq" }
     val contextPredict: Flow<Boolean> = context.dataStore.data.map { it[KEY_CONTEXT_PREDICT] ?: true }
     val personalize: Flow<Boolean> = context.dataStore.data.map { it[KEY_PERSONALIZE] ?: true }
     val smartPhrase: Flow<Boolean> = context.dataStore.data.map { it[KEY_SMART_PHRASE] ?: true }
@@ -104,7 +110,7 @@ class SettingsManager private constructor(private val context: Context) {
     // —— 外观 ——
     val theme: Flow<String> = context.dataStore.data.map { it[KEY_THEME] ?: "pure_white" }
     val fontSize: Flow<Int> = context.dataStore.data.map { it[KEY_FONT_SIZE] ?: 18 }
-    val keyRadius: Flow<Int> = context.dataStore.data.map { it[KEY_KEY_RADIUS] ?: 8 }
+    val keyRadius: Flow<Int> = context.dataStore.data.map { it[KEY_KEY_RADIUS] ?: 12 }
 
     /** 是否已完成引导页协议确认 */
     val agreed: Flow<Boolean> = context.dataStore.data.map { it[KEY_AGREED] ?: false }
@@ -119,12 +125,15 @@ class SettingsManager private constructor(private val context: Context) {
     @Volatile var cachedPrivacyMode = false
     @Volatile var cachedPersonalize = true
     @Volatile var cachedVibrate = true
+    @Volatile var cachedVibrateStrength = "default"
     @Volatile var cachedSound = false
     @Volatile var cachedCandCount = 20
     @Volatile var cachedAssociate = true
     @Volatile var cachedClipboardHistory = false
-    @Volatile var cachedKeyRadius = 8
+    @Volatile var cachedKeyRadius = 12
     @Volatile var cachedAgreed = false
+    @Volatile var cachedCorrectModel = "seq2seq"
+    @Volatile var cachedLongSentence = true
 
     fun <T> set(key: Preferences.Key<T>, value: T) {
         scope.launch { context.dataStore.edit { it[key] = value } }
@@ -143,11 +152,14 @@ class SettingsManager private constructor(private val context: Context) {
         scope.launch { privacyMode.collect { cachedPrivacyMode = it } }
         scope.launch { personalize.collect { cachedPersonalize = it } }
         scope.launch { vibrate.collect { cachedVibrate = it } }
+        scope.launch { vibrateStrength.collect { cachedVibrateStrength = it } }
         scope.launch { sound.collect { cachedSound = it } }
         scope.launch { candCount.collect { cachedCandCount = it } }
         scope.launch { associate.collect { cachedAssociate = it } }
         scope.launch { clipboardHistory.collect { cachedClipboardHistory = it } }
         scope.launch { keyRadius.collect { cachedKeyRadius = it } }
         scope.launch { agreed.collect { cachedAgreed = it } }
+        scope.launch { correctModel.collect { cachedCorrectModel = it } }
+        scope.launch { longSentence.collect { cachedLongSentence = it } }
     }
 }

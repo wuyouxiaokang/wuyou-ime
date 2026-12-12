@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Wuyou" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">@color/wuyou_accent</item>
+        <item name="colorPrimary">@color/ds_accent</item>
         <item name="colorOnPrimary">@color/white</item>
-        <item name="android:statusBarColor">@color/wuyou_bg</item>
-        <item name="android:navigationBarColor">@color/wuyou_bg</item>
+        <item name="colorSurface">@color/ds_surface</item>
+        <item name="android:colorBackground">@color/ds_bg</item>
+        <item name="android:statusBarColor">@color/ds_bg</item>
+        <item name="android:navigationBarColor">@color/ds_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

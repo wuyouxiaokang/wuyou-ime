@@ -8,6 +8,11 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.wuyouai.ime.R
+import com.wuyouai.ime.lm.Calibration
+import com.wuyouai.ime.lm.LmTier
+import com.wuyouai.ime.lm.ModelPickerActivity
+import com.wuyouai.ime.correct.CorrectEngine
+import com.wuyouai.ime.correct.CorrectModelActivity
 import com.wuyouai.ime.personalization.UserModel
 import com.wuyouai.ime.storage.DictionaryDatabase
 import kotlinx.coroutines.launch
@@ -33,6 +38,13 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
 
+        // 已同意协议但还没选过校准模型：先走一次选择页（老用户升级后也会被问一次）
+        if (!ModelPickerActivity.hasChosen(this)) {
+            startActivity(Intent(this, ModelPickerActivity::class.java))
+            finish()
+            return
+        }
+
         setContentView(R.layout.activity_settings)
 
         // 启用输入法
@@ -44,6 +56,25 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             Toast.makeText(this, "请在列表中点击\"无忧输入法\"，然后勾选\"默认使用\"", Toast.LENGTH_LONG).show()
         }
+        // 校准模型
+        findViewById<android.view.View>(R.id.btn_lm).setOnClickListener {
+            startActivity(Intent(this, ModelPickerActivity::class.java))
+        }
+        findViewById<android.widget.TextView>(R.id.tv_lm_status).text = lmStatusText()
+
+        // 纠错模型
+        findViewById<android.view.View>(R.id.btn_correct_model).setOnClickListener {
+            startActivity(Intent(this, CorrectModelActivity::class.java))
+        }
+        findViewById<android.widget.TextView>(R.id.tv_correct_status).text =
+            CorrectEngine.statusText(this)
+
+        // 键盘布局切换：全键盘 / 九键
+        bindLayoutSwitch()
+
+        // 震动强度：无 / 系统默认 / 高
+        bindVibrateStrength()
+
         // 词库管理
         findViewById<android.view.View>(R.id.btn_dict).setOnClickListener {
             startActivity(Intent(this, DictionaryActivity::class.java))
@@ -80,6 +111,75 @@ class SettingsActivity : AppCompatActivity() {
         bindSwitch(R.id.sw_context, settings.contextPredict, SettingsManager.KEY_CONTEXT_PREDICT)
         bindSwitch(R.id.sw_privacy, settings.privacyMode, SettingsManager.KEY_PRIVACY_MODE)
         bindSwitch(R.id.sw_clipboard, settings.clipboardHistory, SettingsManager.KEY_CLIPBOARD_HISTORY)
+    }
+
+
+
+    /** 震动强度三档：点一下在 无 / 系统默认 / 高 之间循环，立即生效 */
+    private fun bindVibrateStrength() {
+        val status = findViewById<android.widget.TextView>(R.id.tv_vibrate_strength)
+        fun label(id: String): String = when (id) {
+            "off" -> "无"
+            "high" -> "高"
+            else -> "系统默认"
+        }
+        fun refresh() { status.text = label(settings.cachedVibrateStrength) }
+        refresh()
+        findViewById<android.view.View>(R.id.btn_vibrate_strength).setOnClickListener {
+            val next = when (settings.cachedVibrateStrength) {
+                "default" -> "high"
+                "high" -> "off"
+                else -> "default"
+            }
+            settings.set(SettingsManager.KEY_VIBRATE_STRENGTH, next)
+            settings.cachedVibrateStrength = next
+            refresh()
+            if (next != "off") {
+                // 立刻试一下，让用户当场感觉强弱
+                com.wuyouai.ime.keyboard.VibratorHelper.vibrate(
+                    this, 12, com.wuyouai.ime.keyboard.VibratorHelper.Strength.from(next)
+                )
+            }
+            Toast.makeText(this, "震动强度：" + label(next), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 键盘布局切换：点一下在 QWERTY 与九键之间切换，键盘下次弹出即生效 */
+    private fun bindLayoutSwitch() {
+        val status = findViewById<android.widget.TextView>(R.id.tv_layout_status)
+        fun refresh() {
+            status.text = when (settings.cachedLayout) {
+                "t9" -> "九键（T9）"
+                else -> "全键盘（QWERTY）"
+            }
+        }
+        refresh()
+        findViewById<android.view.View>(R.id.btn_layout).setOnClickListener {
+            val next = if (settings.cachedLayout == "t9") "qwerty" else "t9"
+            settings.set(SettingsManager.KEY_LAYOUT, next)
+            // 同时更新同步缓存，避免要等 DataStore 回流才生效
+            settings.cachedLayout = next
+            refresh()
+            Toast.makeText(
+                this,
+                if (next == "t9") "已切换为九键，重新打开键盘生效" else "已切换为全键盘，重新打开键盘生效",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun lmStatusText(): String {
+        Calibration.attach(this)
+        val mode = Calibration.mode
+        return when (mode) {
+            Calibration.MODE_AUTO -> {
+                val rec = Calibration.recommendedTier(this)
+                "自动识别推荐 · 当前用${rec.label}（${rec.sizeText}）"
+            }
+            LmTier.LIGHT.id -> "轻量版 · ${LmTier.LIGHT.sizeText}"
+            LmTier.STANDARD.id -> "标准版 · ${LmTier.STANDARD.sizeText}"
+            else -> "自动识别推荐"
+        }
     }
 
     private fun bindSwitch(id: Int, flow: kotlinx.coroutines.flow.Flow<Boolean>, key: androidx.datastore.preferences.core.Preferences.Key<Boolean>) {

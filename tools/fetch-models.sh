@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# 重新拉取模型权重（可选，仅在权重缺失或需要更新时使用）。
+# 从 GitHub Release 下载模型权重到 assets 目录。
 #
-# 仓库里已经带了这三个权重，平时构建用不到这个脚本。
-# 它只在你误删了 app/src/main/assets 下的权重、或想升级到新版权重时才需要。
+# 为什么模型不直接放在仓库里：三个权重合计约 128 MB，
+# 其中一个接近 99 MB，Git clone 会变成很慢的一次大文件拉取，
+# 而这份权重与代码无关，放 Release 附件更合适。
 #
 # 用法：
-#   bash tools/fetch-models.sh
+#   bash tools/fetch-models.sh          # 缺什么补什么
+#   bash tools/fetch-models.sh --force  # 全部重新下载
+#
+# APK 构建完成后模型已经打进包里，终端用户不需要运行这个脚本。
 
 set -euo pipefail
 
@@ -15,40 +19,36 @@ LM_DIR="app/src/main/assets/lm"
 CORRECT_DIR="app/src/main/assets/correct"
 mkdir -p "$LM_DIR" "$CORRECT_DIR"
 
-# chinese-ime-lm 的两个整句语言模型（Apache-2.0）
-# 轻量版 4.25 MB：4 GB 及以下机型
-# 标准版 25.5 MB：4 GB 以上机型
+FORCE=0
+if [ "${1:-}" = "--force" ]; then FORCE=1; fi
+
+# 模型与代码版本一起发布在 models-v1 这个 release 下
+BASE="https://github.com/wuyouxiaokang/wuyou-ime/releases/download/models-v1"
+
 fetch() {
-    local url="$1" dest="$2" name
-    name="$(basename "$dest")"
-    if [ -s "$dest" ]; then
+    local name="$1" dir="$2"
+    local dest="$dir/$name"
+    if [ "$FORCE" -eq 0 ] && [ -s "$dest" ]; then
         echo "已存在，跳过：$name"
         return 0
     fi
     echo "下载 $name ..."
     if command -v curl >/dev/null 2>&1; then
-        curl -L --fail --retry 3 --progress-bar "$url" -o "$dest.part"
+        curl -L --fail --retry 3 --progress-bar "$BASE/$name" -o "$dest.part"
     elif command -v wget >/dev/null 2>&1; then
-        wget -q --show-progress -O "$dest.part" "$url"
+        wget --show-progress -O "$dest.part" "$BASE/$name"
     else
-        echo "需要 curl 或 wget" >&2
+        echo "需要 curl 或 wget 其中之一" >&2
         return 1
     fi
     mv "$dest.part" "$dest"
-    echo "完成：$name ($(du -h "$dest" | cut -f1))"
+    echo "  完成：$name"
 }
 
-BASE_LM="https://github.com/metasequoiaime/chinese-ime-lm/releases/download/model-v1"
-fetch "$BASE_LM/sentence-model.safetensors" "$LM_DIR/sentence-model.safetensors"
-fetch "$BASE_LM/sentence-model-desktop.safetensors" "$LM_DIR/sentence-model-desktop.safetensors"
-
-# MacBERT4CSC 中文纠错模型 INT8（Apache-2.0）
-MACBERT_URL="https://hf-mirror.com/Xenova/macbert4csc-base-chinese/resolve/main/onnx/model_quantized.onnx"
-fetch "$MACBERT_URL" "$CORRECT_DIR/macbert4csc_int8.onnx"
-
-# MacBERT 词表（与上面的 onnx 配套，缺了模型无法分词）
-VOCAB_URL="https://hf-mirror.com/Xenova/macbert4csc-base-chinese/resolve/main/vocab.txt"
-fetch "$VOCAB_URL" "$CORRECT_DIR/macbert_vocab.txt"
+fetch "sentence-model.safetensors"         "$LM_DIR"
+fetch "sentence-model-desktop.safetensors" "$LM_DIR"
+fetch "macbert4csc_int8.onnx"              "$CORRECT_DIR"
+fetch "macbert_vocab.txt"                  "$CORRECT_DIR"
 
 echo
-echo "全部就绪。现在可以构建：./gradlew assembleDebug"
+echo "模型已就位。现在可以构建：./gradlew assembleDebug"

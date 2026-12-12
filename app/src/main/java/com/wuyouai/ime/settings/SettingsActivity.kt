@@ -47,6 +47,10 @@ class SettingsActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_settings)
 
+        // 学习期提示：只用弹窗一次。
+        // 老用户升级后也会看到第一次，之后不再打扰。
+        maybeShowLearningHint()
+
         // 启用输入法
         findViewById<android.view.View>(R.id.btn_enable_ime).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
@@ -114,6 +118,46 @@ class SettingsActivity : AppCompatActivity() {
     }
 
 
+
+
+    /**
+     * 首次进入（含老用户升级后的第一次）弹一次「键盘在学习」的说明。
+     *
+     * 为什么要弹这一次：新装的键盘前几天预测会明显不准——这在用户眼里就是「不好用」，
+     * 不说清楚会直接被卸载。同时把「只存本地、不联网」讲明白，这两句是同一个承诺的两面。
+     */
+    private fun maybeShowLearningHint() {
+        val prefs = getSharedPreferences("wuyou_boot", MODE_PRIVATE)
+        if (prefs.getBoolean("seen_learning_hint", false)) return
+
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(6), dp(20), 0)
+        }
+        box.addView(android.widget.TextView(this).apply {
+            text = "键盘前几天可能预判不准确，是因为它正在学习您的使用习惯，" +
+                "以便更好地符合您个人的输入习惯。"
+            textSize = 14f
+            setTextColor(android.graphics.Color.parseColor("#5A6472"))
+            setLineSpacing(dp(5).toFloat(), 1f)
+        })
+        box.addView(android.widget.TextView(this).apply {
+            text = "学习数据只存储在您的设备本地，不会上传。\n本应用没有申请联网权限。"
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor("#3B6EA5"))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(12), 0, 0)
+        })
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("亲爱的用户")
+            .setView(box)
+            .setPositiveButton("知道了") { _, _ ->
+                prefs.edit().putBoolean("seen_learning_hint", true).apply()
+            }
+            .setCancelable(false)
+            .show()
+    }
 
     /** 震动强度三档：点一下在 无 / 系统默认 / 高 之间循环，立即生效 */
     private fun bindVibrateStrength() {
@@ -191,6 +235,8 @@ class SettingsActivity : AppCompatActivity() {
             settings.set(key, checked)
         }
     }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         /** 官方网站：由系统浏览器打开，本应用自身不访问网络 */

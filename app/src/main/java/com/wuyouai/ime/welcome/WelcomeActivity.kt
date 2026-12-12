@@ -359,6 +359,39 @@ class WelcomeActivity : AppCompatActivity() {
         feature(col, "3", "本地个性化学习", "只记录在你的设备上，从不外传")
         feature(col, "4", "语言模型校准", "整句候选按上下文重新排序，模型随包内置")
 
+        // 学习期提示：前几天预测会不准，因为模型在本地学习用户习惯
+        val notice = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = solid(accentSoft, 18f)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(18) }
+        }
+        notice.addView(TextView(this).apply {
+            text = "亲爱的用户"
+            textSize = 15f
+            setTextColor(ink)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        notice.addView(TextView(this).apply {
+            text = "键盘前几天可能预判不准确，是因为它正在学习您的使用习惯，" +
+                "以便更好地符合您个人的输入习惯。"
+            textSize = 13f
+            setTextColor(ink2)
+            setLineSpacing(dp(5).toFloat(), 1f)
+            setPadding(0, dp(8), 0, 0)
+        })
+        notice.addView(TextView(this).apply {
+            text = "学习数据只存储在您的设备本地，不会上传。\n本应用没有申请联网权限。"
+            textSize = 12.5f
+            setTextColor(accent)
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(10), 0, 0)
+        })
+        col.addView(notice)
+
         // 震动强度：引导时就能选，直接试到手感合适
         col.addView(TextView(this).apply {
             text = "按键震动"

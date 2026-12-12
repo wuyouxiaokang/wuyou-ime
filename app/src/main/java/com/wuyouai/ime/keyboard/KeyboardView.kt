@@ -103,10 +103,37 @@ class KeyboardView @JvmOverloads constructor(
     private var repeatDelete: Runnable? = null
     private var currentPressed: Key? = null
 
+    /**
+     * 预测的「下一个最可能按的键」。
+     *
+     * 与 iOS 键盘的按键热区放大同一个思路：不改键位，只把这个键的命中区域
+     * 和视觉做大一点。设成 null 表示没有预测。
+     */
+    private var predictedKey: Char? = null
+
     // 九键同键连击：记录上次按下的字母组与索引与时间，用于循环切换
     private var lastLettersKey: String = ""
     private var lastLettersIdx: Int = 0
     private var lastLettersAt: Long = 0L
+
+    /**
+     * 设置要放大的预测键。传 null 取消。
+     * 只在 QWERTY 拼音模式下生效——九键没有「下一个字母键」这回事。
+     */
+    fun setPredictedKey(ch: Char?) {
+        if (predictedKey == ch) return
+        predictedKey = ch
+        layoutKeys()
+        invalidate()
+    }
+
+    /** 这个键是否需要放大：预测键，且当前是 QWERTY 拼音/英文模式 */
+    private fun isPredicted(key: Key): Boolean {
+        val p = predictedKey ?: return false
+        if (key.special != null) return false
+        if (mode != Mode.QWERTY_PINYIN && mode != Mode.QWERTY_EN) return false
+        return key.output.length == 1 && key.output[0] == p
+    }
 
     init {
         keyTextPaint.textAlign = Paint.Align.CENTER
@@ -176,9 +203,12 @@ class KeyboardView @JvmOverloads constructor(
         keys.forEach { key ->
             val isSpecial = key.special != null
             val isEnter = key.special == SpecialKey.ENTER
+            val predicted = isPredicted(key)
             val baseColor = when {
                 isEnter -> theme.accent
                 isSpecial && key.special != SpecialKey.SPACE -> theme.specialKeyBg
+                // 预测键：淡强调色底，让用户一眼看到「这个键变大了」
+                predicted -> blendColor(theme.keyBg, theme.accent, if (theme.isDark) 0.16f else 0.10f)
                 else -> theme.keyBg
             }
 
@@ -201,10 +231,13 @@ class KeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(capRect, radius, radius, keyCapPaint)
             canvas.drawRoundRect(capRect, radius, radius, capEdgePaint)
 
-            val iconColor = if (!isEnter) theme.keyText
-                else if (Color.luminance(bodyColor) > 0.179f) Color.BLACK else Color.WHITE
+            val iconColor = when {
+                isEnter -> if (Color.luminance(bodyColor) > 0.179f) Color.BLACK else Color.WHITE
+                predicted -> theme.accent
+                else -> theme.keyText
+            }
             if (!isSpecial || !drawFunctionIcon(canvas, key.special, iconColor)) {
-                drawKeyLabel(canvas, key, isSpecial, capRect)
+                drawKeyLabel(canvas, key, isSpecial, capRect, iconColor)
             }
         }
     }
@@ -406,11 +439,24 @@ class KeyboardView @JvmOverloads constructor(
     private val tmpHi = RectF()
     private val tmpBtm = RectF()
 
+    /** 把一个颜色按比例混进另一个颜色，用来做淡色高亮底 */
+    private fun blendColor(base: Int, tint: Int, ratio: Float): Int {
+        val r = (Color.red(base) * (1 - ratio) + Color.red(tint) * ratio).toInt()
+        val g = (Color.green(base) * (1 - ratio) + Color.green(tint) * ratio).toInt()
+        val b = (Color.blue(base) * (1 - ratio) + Color.blue(tint) * ratio).toInt()
+        return Color.rgb(
+            r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255)
+        )
+    }
+
     private fun withAlpha(color: Int, alpha: Int): Int =
         (alpha shl 24) or (color and 0x00FFFFFF)
 
     /** 绘制单个按键的文字与提示 */
-    private fun drawKeyLabel(canvas: Canvas, key: Key, isSpecial: Boolean, rect: RectF = key.rect) {
+    private fun drawKeyLabel(
+        canvas: Canvas, key: Key, isSpecial: Boolean,
+        rect: RectF = key.rect, colorOverride: Int? = null
+    ) {
         val keyH = rect.height()
         val labelText = when {
             (mode == Mode.QWERTY_EN) && (isShift || isCapsLock) &&
@@ -425,8 +471,10 @@ class KeyboardView @JvmOverloads constructor(
         }
         val textPaintFor = if (isSpecial) hintTextPaint.apply {
             textAlign = Paint.Align.CENTER
-            color = theme.keyText
-        } else keyTextPaint
+            color = colorOverride ?: theme.keyText
+        } else keyTextPaint.apply {
+            if (colorOverride != null) color = colorOverride
+        }
         textPaintFor.textSize = labelSize
         if (labelText == "，" || labelText == "。") {
             // 全角标点的字形偏在字符格左下角，按笔画边界居中而非按字符宽度居中。
@@ -498,7 +546,16 @@ class KeyboardView @JvmOverloads constructor(
         val rowHeight = h / rowCount
 
         rows.forEach { (rowIdx, rowKeys) ->
-            val totalWeight = rowKeys.sumOf { it.width.toDouble() }.toFloat()
+            // 预测键加权：命中区域和视觉一起变大，同排其它键等比例缩小。
+            // 这是 iOS 那套「下一键热区放大」的核心——不是只画大一点，
+            // 而是真正分配到更多宽度，手指偏一点也能按中。
+            val boost = 1.35f
+            val hasPredicted = rowKeys.any { isPredicted(it) }
+            val effective = if (hasPredicted) boost - 1f else 0f
+            val baseCount = rowKeys.size
+            val totalWeight = rowKeys.sumOf {
+                (it.width * if (isPredicted(it)) boost else 1f).toDouble()
+            }.toFloat()
             if (totalWeight <= 0f) return@forEach
             // 行首缩进（QWERTY 的 a 行 / z 行需要半键缩进，才像真实键盘）
             val padUnits = rowKeys.firstOrNull()?.pad ?: 0f
@@ -512,7 +569,7 @@ class KeyboardView @JvmOverloads constructor(
             var x = edge + padPx
             val y = rowIdx * rowHeight + gapY / 2f
             rowKeys.sortedBy { it.col }.forEach { key ->
-                val kw = unitW * key.width
+                val kw = unitW * key.width * (if (isPredicted(key)) boost else 1f)
                 key.rect = RectF(
                     x,
                     y,

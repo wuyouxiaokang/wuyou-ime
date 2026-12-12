@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import com.wuyouai.ime.correct.CorrectEngine
 import com.wuyouai.ime.lm.Calibration
 import com.wuyouai.ime.prediction.Candidate
+import com.wuyouai.ime.prediction.KeyPredictor
 import com.wuyouai.ime.prediction.CandidateEngine
 import com.wuyouai.ime.prediction.QueryResult
 import com.wuyouai.ime.settings.SettingsManager
@@ -201,6 +202,7 @@ class WuyouInputMethodService : InputMethodService() {
         candidates = emptyList()
         prevWord = null
         updateToolbar()
+        if (::keyboardView.isInitialized) keyboardView.setPredictedKey(null)
     }
 
     /** 字符键按下 */
@@ -224,6 +226,28 @@ class WuyouInputMethodService : InputMethodService() {
                 ic.commitText(c, 1)
             }
         }
+    }
+
+
+    /**
+     * 更新「下一个最可能按的键」并让键盘放大它。
+     *
+     * 只在该模式有意义时算：QWERTY 拼音/英文；其它模式（九键、符号、数字）直接清空。
+     * 计算本身是纯字符串统计，开销是微秒级，可以放在主线程。
+     */
+    private fun updatePredictedKey() {
+        if (!::keyboardView.isInitialized) return
+        val ch: Char? = when {
+            currentMode != KeyboardView.Mode.QWERTY_PINYIN &&
+                currentMode != KeyboardView.Mode.QWERTY_EN -> null
+            composing.isEmpty() -> null
+            else -> try {
+                KeyPredictor.predictNext(composing.toString())
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        keyboardView.setPredictedKey(ch)
     }
 
     private fun setComposingTextInEditor(ic: InputConnection) {
@@ -367,6 +391,7 @@ class WuyouInputMethodService : InputMethodService() {
     /** 刷新候选 */
     private fun refreshCandidates() {
         updateToolbar()
+        updatePredictedKey()
         if (composing.isEmpty()) {
             candidates = emptyList()
             candidateBar.setCandidates(emptyList())

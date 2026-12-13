@@ -24,8 +24,8 @@ android {
         applicationId = "com.wuyouai.ime"
         minSdk = 26          // Android 8.0
         targetSdk = 34
-        versionCode = 31
-        versionName = "2.10.1"
+        versionCode = 32
+        versionName = "2.10.2"
     }
 
     signingConfigs {
